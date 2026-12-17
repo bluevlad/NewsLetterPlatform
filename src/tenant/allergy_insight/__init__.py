@@ -89,7 +89,7 @@ class AllergyInsightTenant(BaseTenant):
         - top_headlines: (id, url, 'headline', company_name)
         - company_digest[*].representative: (id, url, 'company_digest', company_name)
 
-        company_name 은 기업 단위 dedup (company-digest 일 단위 반복 차단) 에 쓰인다.
+        company_name 은 수집 주제명이다.
         """
         entries: List[tuple] = []
         for h in context.get("top_headlines") or []:

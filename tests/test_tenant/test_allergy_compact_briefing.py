@@ -1,6 +1,6 @@
 """알러지 뉴스 브리핑 압축형 구성 테스트 (A4 1~1.5장 목표).
 
-CB-T1  formatter — 헤드라인 + 기업 동향 → 「오늘의 뉴스」 단일 목록 (기업 중복 제거, 최대 2건)
+CB-T1  formatter — 헤드라인 + 주제별 소식 → 「오늘의 뉴스」 단일 목록 (주제 중복 제거, 최대 2건)
 CB-T2  collector — 스폿라이트 응답의 journey 를 bundle 로 전달, email_html 없으면 None
 CB-T3  collector — 신규 뉴스 0건이면 최근 7일 주요 뉴스를 news_recap 으로 채움
 CB-T4  template — 여정 블록이 스폿라이트 위에 삽입, 뉴스가 맨 앞
@@ -62,7 +62,7 @@ def test_cb_t1_news_items_merge_and_dedup():
     items = build_news_items(_HEADLINES, _DIGEST)
     assert [i["title"] for i in items] == ["A사 신약 승인", "B사 임상 3상"]
     wide = build_news_items(_HEADLINES, _DIGEST, limit=3)
-    assert wide[2]["title"] == "C사 투자" and wide[2]["label"] == "기업 동향"
+    assert wide[2]["title"] == "C사 투자" and wide[2]["label"] == "C사"
     assert build_news_items([], []) == []
 
     ctx = _FMT.format({"daily_report": {
@@ -133,7 +133,7 @@ def test_cb_t4_journey_above_spotlight_and_news_first():
     journey = html.index("JOURNEY-BLOCK")
     spotlight = html.index("🔬 오늘의 알러지 스폿라이트")
     assert news < journey < spotlight
-    assert "산업·기업 동향" not in html  # 단일 섹션으로 통합
+    assert "기업 동향" not in html
     assert "가" * 60 + "…" in html and "가" * 61 not in html  # 뉴스 요약 한 줄(60자)
 
 
@@ -174,3 +174,39 @@ def test_cb_t7_recap_notice_and_tldr():
     assert "🧭 영문 초록 1,737자" in html
     assert "🔬 스폿라이트: 계란" in html
     assert "오늘은 수집된 소식이 없습니다" not in html
+
+
+def test_cb_t10_recent_topics_are_not_excluded():
+    """주제는 8개뿐이라 최근 발송 주제를 빼면 며칠 만에 소식이 사라진다."""
+    seen = {}
+
+    def handler(path, q):
+        if path.endswith("/headlines/today"):
+            return {"data": {"headlines": [], "excluded_ids": []}}
+        if path.endswith("/company-digest"):
+            seen.update(q)
+            return {"data": {"companies": [{
+                "company_name": "식품 알레르기", "topic_code": "food_allergy",
+                "representative": {"id": 1, "title": "t", "url": "http://n/1"},
+            }]}}
+        raise RuntimeError(path)
+
+    report = asyncio.run(_collector(handler).collect_daily_report(
+        exclude_companies=["식품 알레르기"]))
+    assert "exclude_companies" not in seen
+    assert [c["company_name"] for c in report["company_digest"]] == ["식품 알레르기"]
+
+
+def test_cb_t11_weekly_skips_old_company_news():
+    def head(title, **kw):
+        return {"title": title, "importance_score": 0.9, **kw}
+
+    ctx = _FMT.format_weekly([{
+        "collected_date": datetime(2026, 12, 17).date(), "data_type": "daily_report",
+        "data": {"top_headlines": [
+            head("업체 기사", company_name="어느 업체"),
+            head("공통 기사", company_name="업계 공통"),
+            head("주제 기사", company_name="식품 알레르기", topic_code="food_allergy"),
+        ]},
+    }])
+    assert {n["title"] for n in ctx["top_news"]} == {"공통 기사", "주제 기사"}

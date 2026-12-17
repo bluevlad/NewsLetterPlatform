@@ -20,7 +20,7 @@ BRAND_CONFIG = BrandConfig(
     accent_color="#66bb6a",
     logo_text="AllergyInsight",
     tagline="알러지 뉴스 & 논문 브리핑",
-    description="알러지 관련 최신 뉴스, 논문, 기업 동향을 매일 아침 이메일로 받아보세요",
+    description="알러지 관련 최신 뉴스와 논문을 매일 아침 이메일로 받아보세요",
     features=[
         BrandFeature(
             icon="&#x1F4F0;",
@@ -33,9 +33,9 @@ BRAND_CONFIG = BrandConfig(
             description="PubMed에서 알러지 분야 최신 논문을 매일 브리핑합니다",
         ),
         BrandFeature(
-            icon="&#x1F3E2;",
-            title="기업 동향",
-            description="알러지 관련 기업들의 최신 뉴스와 동향을 분석합니다",
+            icon="&#x1F4CC;",
+            title="주제별 소식",
+            description="식품 알레르기, 비염·천식, 치료, 정책 등 주제별로 소식을 정리합니다",
         ),
         BrandFeature(
             icon="&#x2B50;",

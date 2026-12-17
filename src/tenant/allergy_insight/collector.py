@@ -9,7 +9,7 @@ API Endpoints:
 
 Redesign Phase 1 endpoints (NEWSLETTER_REDESIGN_SPEC §3.2):
   - GET  /api/public/analytics/headlines/today → 핵심 헤드라인 Top-N (P1 구현 완료)
-  - GET  /api/public/analytics/company-digest → 기업 동향 다이제스트
+  - GET  /api/public/analytics/company-digest → 주제별 소식 다이제스트
         (B1 확장: exclude_companies / category_mix / since_date / event_class /
          is_new_company)
   - GET  /api/public/drugs/updates → 약물 업데이트 (P2 예정)
@@ -245,7 +245,7 @@ class AllergyInsightCollector:
         exclude_ids: Optional[list[int]] = None,
         fallback_window_days: Optional[int] = None,
     ) -> Dict[str, Any]:
-        """오늘의 핵심 헤드라인 Top-N 수집 (1기업 1헤드라인).
+        """오늘의 핵심 헤드라인 Top-N 수집 (1주제 1헤드라인).
 
         exclude_ids: 최근 발송 이력. 풀에서 원천 제외하여 반복 발송 차단.
         대량(약 200+) 전달 시 GET URL 길이 한계 대응으로 POST alias 로 자동 전환.
@@ -333,12 +333,11 @@ class AllergyInsightCollector:
         exclude_companies: Optional[list[str]] = None,
         target_count: int = 5,
     ) -> list[dict]:
-        """기업 동향 다이제스트 수집 (headlines에 선정된 기사는 제외).
+        """주제별 소식 다이제스트 수집 (headlines에 선정된 기사는 제외).
 
-        백엔드는 days=7 누적만 제공하므로, 동일 기업이 daily 마다 반복
-        노출되는 문제를 클라이언트 사이드에서 보완한다:
+        응답의 company_name 은 수집 주제명이다.
           1) days=7 1차 호출
-          2) exclude_companies (최근 발송 기업) + 카테고리 다양성 강제 필터
+          2) exclude_companies (오늘 헤드라인에 나온 주제) + 카테고리 다양성 강제 필터
           3) 결과가 target_count 미만이면 days=14 로 풀 확장 후 재시도
 
         Returns:
@@ -363,11 +362,11 @@ class AllergyInsightCollector:
             if exclude_ids:
                 params["exclude_ids"] = ",".join(str(i) for i in exclude_ids)
             if excluded_companies:
-                # B1 신규: 풀 단계에서 회사명(name_kr) 차단
+                # B1 신규: 풀 단계에서 주제명(name_kr) 차단
                 params["exclude_companies"] = ",".join(sorted(excluded_companies))
             # B1 신규: since_date 를 window_days 일 전으로 명시.
             # pool 자체는 동일(7일)이지만 응답에 is_new_company 가 채워져
-            # "지난 N 일 이내 처음 등장한 기업"을 템플릿에서 강조 가능.
+            # "지난 N 일 이내 처음 등장한 주제"를 템플릿에서 강조 가능.
             since_marker = (
                 datetime.now(timezone.utc).date() - timedelta(days=window_days)
             ).isoformat()
@@ -383,7 +382,7 @@ class AllergyInsightCollector:
         def _apply_filters(
             companies: list[dict], max_per_category: int = 3
         ) -> list[dict]:
-            """기업명 dedup + 카테고리 다양성 강제."""
+            """주제명 dedup + 카테고리 다양성 강제."""
             seen_categories: dict[str, int] = {}
             kept: list[dict] = []
             for c in companies:
@@ -438,7 +437,7 @@ class AllergyInsightCollector:
                 )
                 m["final_count"] = len(filtered)
                 logger.info(
-                    f"AllergyInsight 기업 다이제스트 수집 완료: "
+                    f"AllergyInsight 주제별 다이제스트 수집 완료: "
                     f"raw={len(companies_7d)} → filtered={len(filtered)} "
                     f"(exclude_ids={len(exclude_ids or [])}, "
                     f"exclude_companies={len(excluded_companies)})"
@@ -447,7 +446,7 @@ class AllergyInsightCollector:
             except Exception as e:
                 m["error"] = str(e)[:480]
                 logger.warning(
-                    f"AllergyInsight 기업 다이제스트 수집 실패 (빈 리스트 폴백): {e}"
+                    f"AllergyInsight 주제별 다이제스트 수집 실패 (빈 리스트 폴백): {e}"
                 )
                 return []
 
@@ -967,7 +966,7 @@ class AllergyInsightCollector:
         return groups
 
     def _build_company_news(self, news_items: list[dict]) -> list[dict]:
-        """뉴스를 기업별로 그룹핑"""
+        """뉴스를 주제별로 그룹핑"""
         from collections import defaultdict
 
         by_company = defaultdict(list)
@@ -1008,13 +1007,13 @@ class AllergyInsightCollector:
         Args:
             exclude_ids: NewsLetterPlatform `sent_articles` 최근 N일 기사 ID.
                 헤드라인·company_digest 양쪽에서 풀 단계에서 원천 제외.
-            exclude_companies: 최근 N일 발송된 기업명. company_digest 의 일 단위
-                반복 노출(같은 기업이 7일 풀에서 매일 재선정) 방지용 클라이언트 필터.
+            exclude_companies: 쓰지 않는다 (테넌트 공통 인터페이스). 값이 8개뿐인
+                주제명이라 최근 발송분을 빼면 며칠 만에 모든 주제가 빠진다.
+                반복 노출은 exclude_ids 가 막는다.
         """
         recent_excl = list(exclude_ids or [])
-        recent_companies = list(exclude_companies or [])
         try:
-            # 1. 핵심 헤드라인 수집 (공개 API, 1기업 1헤드라인)
+            # 1. 핵심 헤드라인 수집 (공개 API, 1주제 1헤드라인)
             # catchup_days: 휴일 스킵 다음 영업일에 lookback 확장 (P2)
             headlines_payload = await self._collect_headlines_today(
                 limit=5, exclude_ids=recent_excl,
@@ -1023,19 +1022,16 @@ class AllergyInsightCollector:
             top_headlines = headlines_payload.get("headlines", [])
             excluded_ids = headlines_payload.get("excluded_ids", [])
 
-            # 2. 기업 동향 다이제스트
+            # 2. 주제별 소식 다이제스트
             #   - 풀에서 헤드라인 선정분 + 최근 발송 기사 ID 제외
-            #   - 결과에서 최근 발송 기업 + 오늘 헤드라인에 이미 잡힌 기업 dedup
+            #   - 오늘 헤드라인에 이미 나온 주제 제외
             digest_excl = sorted({*excluded_ids, *recent_excl})
             today_headline_companies = [
                 (h.get("company_name") or "").strip()
                 for h in top_headlines
                 if h.get("company_name")
             ]
-            digest_company_excl = sorted({
-                *recent_companies,
-                *today_headline_companies,
-            })
+            digest_company_excl = sorted(set(today_headline_companies))
             company_digest = await self._collect_company_digest(
                 days=7,
                 exclude_ids=digest_excl,
@@ -1149,7 +1145,7 @@ class AllergyInsightCollector:
             logger.info(
                 f"AllergyInsight 일일 리포트 수집 완료: "
                 f"헤드라인 {len(top_headlines)}건, "
-                f"기업다이제스트 {len(company_digest)}건, "
+                f"주제별다이제스트 {len(company_digest)}건, "
                 f"논문 {len(paper_items)}건, "
                 f"약물 {drug_updates.get('total', 0)}건, "
                 f"스폿라이트={len(spotlights)}건, "
@@ -1172,7 +1168,7 @@ class AllergyInsightCollector:
 
         Args:
             exclude_ids: 최근 발송 기사 ID — daily 리포트 수집에 전달.
-            exclude_companies: 최근 발송 기업명 — company_digest dedup 에 전달.
+            exclude_companies: 쓰지 않는다 (collect_daily_report 참고).
             catchup_days: 휴일 catch-up lookback 확장 (P2).
         """
         result = {}
