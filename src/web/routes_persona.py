@@ -53,7 +53,7 @@ _RESULT_TEMPLATE = "persona_result.html"
 # daily_report.html 의 섹션과 정본 계약 context.section 을 잇는다.
 _SECTION_LABELS = {
     "headlines": "핵심 헤드라인",
-    "industry": "산업·기업 동향",
+    "industry": "주제별 소식",
     "key_papers": "주요 논문",
 }
 

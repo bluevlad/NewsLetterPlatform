@@ -29,14 +29,15 @@ def _empty_drug_updates() -> Dict[str, Any]:
     }
 
 
-# 「오늘의 뉴스」 단일 섹션 — 헤드라인 + 기업 동향을 합쳐 최대 2건 (A4 1~1.5장 목표)
+# 「오늘의 뉴스」 단일 섹션 — 헤드라인 + 주제별 소식을 합쳐 최대 2건 (A4 1~1.5장 목표)
 NEWS_ITEMS_LIMIT = 2
 
 
 def build_news_items(top_headlines: list, company_digest: list, limit: int = NEWS_ITEMS_LIMIT) -> list:
-    """헤드라인과 기업 동향 대표 기사를 한 목록으로 합친다.
+    """헤드라인과 주제별 대표 기사를 한 목록으로 합친다.
 
-    헤드라인을 먼저 두고, 같은 기업이 이미 있으면 기업 동향 쪽은 건너뛴다.
+    API 의 company_name 은 수집 주제명이다 (예: "식품 알레르기").
+    헤드라인을 먼저 두고, 같은 주제가 이미 있으면 주제별 소식 쪽은 건너뛴다.
     발송 이력 기록은 원본 키(top_headlines/company_digest)를 그대로 쓰므로
     여기서 잘린 항목도 기록 대상이다 — 이력은 "선정됨" 기준이다.
     """
@@ -48,7 +49,7 @@ def build_news_items(top_headlines: list, company_digest: list, limit: int = NEW
             "title": h.get("title") or "",
             "url": h.get("url") or h.get("link") or "",
             "summary": h.get("summary") or "",
-            "label": h.get("category") or company,
+            "label": company,
             "label_color": h.get("category_color") or "#2e7d32",
             "company_name": company,
             "source": h.get("source") or "",
@@ -65,7 +66,7 @@ def build_news_items(top_headlines: list, company_digest: list, limit: int = NEW
             "title": rep.get("title") or "",
             "url": rep.get("url") or "",
             "summary": rep.get("summary") or "",
-            "label": "기업 동향",
+            "label": company,
             "label_color": "#546e7a",
             "company_name": company,
             "source": "",
@@ -73,6 +74,15 @@ def build_news_items(top_headlines: list, company_digest: list, limit: int = NEW
         })
         seen_companies.add(company)
     return items[:limit]
+
+
+# 주제로 바뀌기 전(2026-12)에 수집한 기사 중 업체와 무관하던 묶음
+_LEGACY_COMMON_NAMES = {"업계 공통", "알러젠 직검색"}
+
+
+def _is_topic_news(item: Dict[str, Any]) -> bool:
+    """일반 주제 기사인지. 주간·월간 집계가 읽는 과거 이력에서 업체 기사를 뺀다."""
+    return bool(item.get("topic_code")) or item.get("company_name") in _LEGACY_COMMON_NAMES
 
 
 class AllergyInsightFormatter:
@@ -120,7 +130,7 @@ class AllergyInsightFormatter:
             "catchup": daily_report.get("catchup"),
             "top_headlines": top_headlines,
             "company_digest": company_digest,
-            # 「오늘의 뉴스」 단일 섹션 (헤드라인 + 기업 동향)
+            # 「오늘의 뉴스」 단일 섹션 (헤드라인 + 주제별 소식)
             "news_items": build_news_items(top_headlines, company_digest),
             # 신규 0건일 때 최근 주요 뉴스 다시 보기 (발송 이력 미기록)
             "news_recap": build_news_items(daily_report.get("news_recap") or [], []),
@@ -229,20 +239,12 @@ class AllergyInsightFormatter:
             total_paper_count += day_stats.get("paper_count", 0)
             total_company_count += day_stats.get("company_count", 0)
 
-            # Phase 1 키 우선, Phase 0 키 폴백 (과거 히스토리 데이터 호환)
-            headlines = daily_report.get("top_headlines", [])
-            if headlines:
-                all_headlines.extend(headlines)
-            else:
-                for news in daily_report.get("top_news", []):
-                    all_headlines.append(news)
-
-            digest = daily_report.get("company_digest", [])
-            if digest:
-                all_company_digest.extend(digest)
-            else:
-                for company in daily_report.get("company_news", []):
-                    all_company_digest.append(company)
+            all_headlines.extend(
+                h for h in daily_report.get("top_headlines", []) if _is_topic_news(h)
+            )
+            all_company_digest.extend(
+                c for c in daily_report.get("company_digest", []) if _is_topic_news(c)
+            )
 
             for paper in daily_report.get("papers", []):
                 all_papers.append(paper)
@@ -265,7 +267,7 @@ class AllergyInsightFormatter:
                 seen_paper_titles.add(title)
                 unique_papers.append(paper)
 
-        # 기업 이름 수집
+        # 주제 이름 수집
         company_names = set()
         for item in all_company_digest:
             name = item.get("company_name") or item.get("name", "")

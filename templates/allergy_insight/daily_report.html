@@ -92,7 +92,7 @@
         </tr>
         {% endif %}
 
-        <!-- 📰 오늘의 뉴스 — 헤드라인 + 기업 동향 단일 섹션 (최대 2건, 제목 + 한 줄)
+        <!-- 📰 오늘의 뉴스 — 헤드라인 + 주제별 소식 단일 섹션 (최대 2건, 제목 + 한 줄)
              신규 0건이면 최근 7일 주요 뉴스 다시 보기(news_recap) -->
         {% set news_list = news_items or news_recap %}
         {% if news_list %}
@@ -384,7 +384,7 @@
                 {% endif %}
 
                 {% if weekly_metrics.top_companies %}
-                <p style="margin: 10px 0 6px 0; color: #4527a0; font-size: 13px; font-weight: 600;">🏢 기업 언급 Top</p>
+                <p style="margin: 10px 0 6px 0; color: #4527a0; font-size: 13px; font-weight: 600;">📌 주제별 기사 수</p>
                 <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom: 12px;">
                     {% for c in weekly_metrics.top_companies[:10] %}
                     <tr>

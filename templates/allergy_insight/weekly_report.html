@@ -89,9 +89,9 @@
                         <td width="25%" style="text-align: center; padding: 12px 4px;">
                             <table width="100%" cellpadding="0" cellspacing="0">
                                 <tr><td style="background-color: #fff3e0; border-radius: 8px; padding: 16px 8px; text-align: center;">
-                                    <p style="margin: 0; color: #888888; font-size: 12px;">기업수</p>
+                                    <p style="margin: 0; color: #888888; font-size: 12px;">주제 수</p>
                                     <p style="margin: 6px 0 0 0; color: #ef6c00; font-size: 28px; font-weight: 700;">{{ summary.total_companies }}</p>
-                                    <p style="margin: 2px 0 0 0; color: #888888; font-size: 11px;">추적 중</p>
+                                    <p style="margin: 2px 0 0 0; color: #888888; font-size: 11px;">소식이 있던 주제</p>
                                     {% if deltas and deltas.companies_abs != 0 %}
                                     <p style="margin: 4px 0 0 0; color: {% if deltas.companies_abs > 0 %}#ef6c00{% else %}#c62828{% endif %}; font-size: 10px; font-weight: 600;">
                                         {{ deltas.companies_arrow }} {% if deltas.companies_abs >= 0 %}+{% endif %}{{ deltas.companies_abs }}
@@ -339,7 +339,7 @@
                 {% endif %}
 
                 {% if weekly_metrics.top_companies %}
-                <p style="margin: 10px 0 6px 0; color: #4527a0; font-size: 13px; font-weight: 600;">🏢 주요 기업</p>
+                <p style="margin: 10px 0 6px 0; color: #4527a0; font-size: 13px; font-weight: 600;">📌 주제별 기사 수</p>
                 <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom: 12px;">
                     {% for c in weekly_metrics.top_companies[:10] %}
                     <tr>
